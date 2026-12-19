@@ -65,6 +65,13 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chips button{background:var(--line);color:var(--ink)}
 #scanLast button{margin-left:8px}
+.series{background:var(--panel);border-radius:16px;padding:12px;margin-bottom:12px}
+.series .sy{flex:1;text-align:center}
+.series .sy small{display:block;color:var(--mute);font-size:13px}
+.series .sy b{font:44px/1 "Archivo Black",sans-serif;color:var(--ok)}
+#sPrev,#sNext{font-size:24px;min-width:56px}
+.scanning-series .cam{max-height:45vh}
+.cam.ok .frame{border-color:#3ddc84;box-shadow:0 0 0 999px rgba(30,160,90,.35)}
 .card{background:var(--panel);border-radius:16px;padding:16px;margin-bottom:14px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1}
@@ -86,7 +93,19 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
   <!-- Scanner -->
   <section id="vScan" class="view">
     <h2 id="scanTitle">Karte scannen</h2>
-    <div class="cam"><video id="video" playsinline muted></video><div class="frame"></div></div>
+    <div id="series" class="series" hidden>
+      <div class="row" style="align-items:center">
+        <button type="button" id="sPrev" class="ghost" style="flex:none" aria-label="Jahr zurück">‹</button>
+        <div class="sy"><small>Nächste Karte</small><b id="sYear">1957</b></div>
+        <button type="button" id="sNext" class="ghost" style="flex:none" aria-label="Jahr vor">›</button>
+      </div>
+      <p class="status" id="sProg" style="text-align:center;margin:8px 0"></p>
+      <div class="row">
+        <button type="button" id="sUndo" class="ghost small">Rückgängig</button>
+        <button type="button" id="sDone" class="small">Fertig</button>
+      </div>
+    </div>
+    <div class="cam" id="cam"><video id="video" playsinline muted></video><div class="frame"></div></div>
     <p class="status" id="scanStatus">Kamera wird gestartet …</p>
     <p class="status" id="scanLast"></p>
     <details>
@@ -137,7 +156,9 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
     <div id="capStart" class="card">
       <h2>Karten erfassen</h2>
       <p>Karte scannen, Jahr antippen, nächste Karte. Bereits erfasste Karten werden übersprungen. Die Songs kann später jemand anderes unter „Zuordnen“ auswählen.</p>
-      <button id="startCapture" style="width:100%">Erfassen starten</button>
+      <button id="startSeries" style="width:100%">Serie 1957–2026 scannen</button>
+      <p class="sub" style="margin:8px 0 12px">Eine Karte pro Jahr, sortiert vom ältesten zum neuesten. Jede Karte bekommt automatisch das nächste Jahr, ohne Tippen.</p>
+      <button id="startCapture" class="ghost" style="width:100%">Einzeln erfassen</button>
       <p class="sub" id="capInfo" style="margin:10px 0 0"></p>
     </div>
     <form id="capForm" class="card" style="display:none">
@@ -207,7 +228,7 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
       </div>
     </div>
   </section>
-  <p class="sub" style="text-align:center;margin-top:28px">Version 5 · Jahresraster</p>
+  <p class="sub" style="text-align:center;margin-top:28px">Version 6 · Serie</p>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -248,11 +269,13 @@ $('tList').onclick = () => { renderList(); show('vList', 'list'); };
 const video = $('video');
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d', {willReadFrequently: true});
-let stream = null, raf = 0, onCode = null, onSkip = null, lastSkip = '';
+let stream = null, raf = 0, onCode = null, onSkip = null, lastSkip = '', keepOn = false, ignore = {code: null, until: 0};
 
-async function startScan(title, cb, skip) {
-  onCode = cb; onSkip = skip || null; lastSkip = '';
+async function startScan(title, cb, skip, keep) {
+  onCode = cb; onSkip = skip || null; lastSkip = ''; keepOn = !!keep;
   $('scanLast').innerHTML = '';
+  $('series').hidden = !keepOn;
+  $('vScan').classList.toggle('scanning-series', keepOn);
   $('scanTitle').textContent = title;
   $('manual').value = '';
   show('vScan');
@@ -277,8 +300,10 @@ function tick() {
     const r = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, {inversionAttempts: 'attemptBoth'});
     if (r && r.data) {
       const code = r.data.trim(), msg = onSkip && onSkip(code);
-      if (!msg) { stopScan(); navigator.vibrate?.(60); onCode(code); return; }
-      if (code !== lastSkip) { lastSkip = code; $('scanStatus').textContent = msg; navigator.vibrate?.([30, 60, 30]); }
+      if (!msg && keepOn) { if (!(code === ignore.code && Date.now() < ignore.until)) { lastSkip = code; onCode(code); } }
+      else if (!msg) { stopScan(); navigator.vibrate?.(60); onCode(code); return; }
+      else
+      if (code !== lastSkip) { lastSkip = code; $('scanStatus').textContent = msg; navigator.vibrate?.([30, 60, 30]); beep(330); }
     }
   }
   raf = requestAnimationFrame(tick);
@@ -291,7 +316,9 @@ function stopScan() {
 $('manualGo').onclick = () => {
   const c = $('manual').value.trim(); if (!c) return;
   const msg = onSkip && onSkip(c);
-  if (msg) { $('scanStatus').textContent = msg; $('manual').value = ''; return; }
+  $('manual').value = '';
+  if (msg) { $('scanStatus').textContent = msg; return; }
+  if (keepOn) { lastSkip = c; onCode(c); return; }
   stopScan(); onCode(c);
 };
 
@@ -512,6 +539,67 @@ $('capForm').onsubmit = ev => {
 };
 $('cSkip').onclick = scanToCapture;
 $('cDone').onclick = () => $('tCapture').onclick();
+
+// ---------- Serie ----------
+let actx = null;
+function beep(f = 880) {
+  try {
+    if (!actx) return;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = f; g.gain.value = .15;
+    o.connect(g); g.connect(actx.destination);
+    o.start(); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + .15); o.stop(actx.currentTime + .16);
+  } catch {}
+}
+let sYear = Y0, sLast = null;
+const takenYears = () => new Set(Object.values(map).filter(e => e.kind !== 'country').map(e => String(e.back)));
+function nextFree(from, dir = 1) {
+  const t = takenYears();
+  for (let y = from; y >= Y0 && y <= Y1; y += dir) if (!t.has(String(y))) return y;
+  return null;
+}
+function endMsg() {
+  const open = (Y1 - Y0 + 1) - [...takenYears()].filter(y => y >= Y0 && y <= Y1).length;
+  return open ? `Ende erreicht, aber ${open} Jahre haben noch keine Karte. Mit ‹ zurückgehen.` : `Alle Jahre ${Y0}–${Y1} erfasst!`;
+}
+function renderSeries() {
+  const done = takenYears(), n = Array.from({length: Y1 - Y0 + 1}, (_, i) => Y0 + i).filter(y => done.has(String(y))).length;
+  $('sYear').textContent = sYear ?? 'Fertig';
+  $('sProg').textContent = `${n} von ${Y1 - Y0 + 1} Jahren erfasst`;
+  $('sUndo').disabled = !sLast;
+}
+function seriesCode(code) {
+  if (sYear == null) { $('scanStatus').textContent = endMsg(); return; }
+  const y = String(sYear);
+  map[code] = {...map[code], kind: 'year', back: y, captured: new Date().toISOString()};
+  save();
+  sLast = {code, year: sYear};
+  beep(880);
+  $('cam').classList.add('ok'); setTimeout(() => $('cam').classList.remove('ok'), 500);
+  $('scanStatus').textContent = `✓ ${y} gespeichert`;
+  sYear = nextFree(sYear + 1);
+  if (sYear == null) { $('scanStatus').textContent = `✓ ${y} gespeichert. ` + endMsg(); beep(1320); }
+  renderSeries();
+}
+$('startSeries').onclick = () => {
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch {}
+  sYear = nextFree(Y0); sLast = null;
+  startScan('Serie scannen', seriesCode,
+    code => map[code] && map[code].back ? `Schon erfasst (${map[code].back}). Nächste Karte.` : '', true);
+  renderSeries();
+  if (sYear == null) $('scanStatus').textContent = endMsg();
+};
+$('sNext').onclick = () => { const y = nextFree((sYear ?? Y1) + 1); if (y != null) { sYear = y; renderSeries(); } };
+$('sPrev').onclick = () => { const y = nextFree((sYear ?? Y1 + 1) - 1, -1); if (y != null) { sYear = y; renderSeries(); } };
+$('sUndo').onclick = () => {
+  if (!sLast) return;
+  delete map[sLast.code]; save();
+  ignore = {code: sLast.code, until: Date.now() + 2000};
+  sYear = sLast.year; sLast = null; lastSkip = '';
+  $('scanStatus').textContent = `${sYear} zurückgenommen. Karte nochmal scannen.`;
+  renderSeries();
+};
+$('sDone').onclick = () => $('tCapture').onclick();
 
 function renderOpen() {
   const rows = Object.entries(map).filter(([, e]) => !hasSong(e)).sort(byBack);
