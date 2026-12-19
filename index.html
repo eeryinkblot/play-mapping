@@ -337,7 +337,8 @@ $('aForm').onsubmit = async ev => {
       </li>`;
     }).join('');
   } catch (e) {
-    $('aStatus').textContent = 'Suche fehlgeschlagen: ' + e.message;
+    const ios = /iPhone|iPod/.test(navigator.userAgent);
+    $('aStatus').textContent = 'Suche fehlgeschlagen: ' + e.message + (ios ? '. Auf dem iPhone blockiert Apple die Suche. Tippe in Safari in der Adressleiste auf „aA“ → „Desktop-Website anfordern“ und suche erneut.' : '');
   }
 };
 
