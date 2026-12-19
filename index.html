@@ -19,7 +19,7 @@ h2{font:22px/1.1 "Archivo Black",sans-serif;margin:0 0 12px}
 p{margin:0 0 12px}
 .sub{color:var(--mute);font-size:14px;margin-bottom:16px}
 nav{display:flex;gap:6px;margin-bottom:18px}
-nav button{flex:1;padding:10px 4px;font-size:15px;background:var(--panel);color:var(--mute);border:1px solid var(--line)}
+nav button{flex:1;padding:10px 4px;font-size:15px;white-space:nowrap;background:var(--panel);color:var(--mute);border:1px solid var(--line)}
 nav button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:12px;border:0;cursor:pointer;background:var(--acc);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
@@ -58,6 +58,13 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 .code{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
 .seg label{margin:0 0 8px;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:16px;cursor:pointer}
 .seg input{width:auto;min-height:0}
+.years{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.years button{min-height:44px;padding:0;font-size:16px;background:var(--line);color:var(--ink)}
+.years .d{margin-top:8px}
+.years button.cur{background:var(--ok);color:#1a1a1a}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{background:var(--line);color:var(--ink)}
+#scanLast button{margin-left:8px}
 .card{background:var(--panel);border-radius:16px;padding:16px;margin-bottom:14px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1}
@@ -73,7 +80,7 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
     <button id="tPlay" class="on">Spielen</button>
     <button id="tCapture">Erfassen</button>
     <button id="tAssign">Zuordnen</button>
-    <button id="tList">Karten (<span id="count">0</span>)</button>
+    <button id="tList">Karten<span id="count" hidden>0</span></button>
   </nav>
 
   <!-- Scanner -->
@@ -81,6 +88,7 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
     <h2 id="scanTitle">Karte scannen</h2>
     <div class="cam"><video id="video" playsinline muted></video><div class="frame"></div></div>
     <p class="status" id="scanStatus">Kamera wird gestartet …</p>
+    <p class="status" id="scanLast"></p>
     <details>
       <summary>Code von Hand eingeben</summary>
       <div class="row" style="margin-top:8px">
@@ -128,21 +136,23 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
   <section id="vCapture" class="view">
     <div id="capStart" class="card">
       <h2>Karten erfassen</h2>
-      <p>Nur scannen und Jahr oder Land von der Rückseite eintragen. Die Songs kann später jemand anderes unter „Zuordnen“ auswählen.</p>
+      <p>Karte scannen, Jahr antippen, nächste Karte. Bereits erfasste Karten werden übersprungen. Die Songs kann später jemand anderes unter „Zuordnen“ auswählen.</p>
       <button id="startCapture" style="width:100%">Erfassen starten</button>
       <p class="sub" id="capInfo" style="margin:10px 0 0"></p>
     </div>
     <form id="capForm" class="card" style="display:none">
-      <h2>Rückseite eintragen</h2>
-      <p class="code" id="cCode"></p>
-      <p class="sub" id="cExisting" style="margin-bottom:8px"></p>
+      <p class="code" id="cCode" style="margin-bottom:8px"></p>
       <div class="row seg">
         <label><input type="radio" name="ckind" id="ckYear" checked> Jahr</label>
         <label><input type="radio" name="ckind" id="ckCountry"> Land</label>
       </div>
-      <input id="cBack" inputmode="numeric" placeholder="z. B. 1985" autocomplete="off">
-      <button style="width:100%;margin-top:12px">Speichern &amp; nächste Karte</button>
-      <div class="row" style="margin-top:8px">
+      <div id="cYears" class="years"></div>
+      <div id="cCountryBox" style="display:none">
+        <input id="cBack" placeholder="z. B. Schweden" autocomplete="off">
+        <div id="cChips" class="chips"></div>
+        <button style="width:100%;margin-top:12px">Speichern &amp; nächste Karte</button>
+      </div>
+      <div class="row" style="margin-top:12px">
         <button type="button" id="cSkip" class="ghost">Überspringen</button>
         <button type="button" id="cDone" class="ghost">Fertig</button>
       </div>
@@ -237,10 +247,11 @@ $('tList').onclick = () => { renderList(); show('vList', 'list'); };
 const video = $('video');
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d', {willReadFrequently: true});
-let stream = null, raf = 0, onCode = null;
+let stream = null, raf = 0, onCode = null, onSkip = null, lastSkip = '';
 
-async function startScan(title, cb) {
-  onCode = cb;
+async function startScan(title, cb, skip) {
+  onCode = cb; onSkip = skip || null; lastSkip = '';
+  $('scanLast').innerHTML = '';
   $('scanTitle').textContent = title;
   $('manual').value = '';
   show('vScan');
@@ -263,7 +274,11 @@ function tick() {
     const h = canvas.height = Math.round(video.videoHeight * s);
     ctx.drawImage(video, 0, 0, w, h);
     const r = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, {inversionAttempts: 'attemptBoth'});
-    if (r && r.data) { const code = r.data.trim(); stopScan(); navigator.vibrate?.(60); onCode(code); return; }
+    if (r && r.data) {
+      const code = r.data.trim(), msg = onSkip && onSkip(code);
+      if (!msg) { stopScan(); navigator.vibrate?.(60); onCode(code); return; }
+      if (code !== lastSkip) { lastSkip = code; $('scanStatus').textContent = msg; navigator.vibrate?.([30, 60, 30]); }
+    }
   }
   raf = requestAnimationFrame(tick);
 }
@@ -272,7 +287,12 @@ function stopScan() {
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null;
 }
-$('manualGo').onclick = () => { const c = $('manual').value.trim(); if (c) { stopScan(); onCode(c); } };
+$('manualGo').onclick = () => {
+  const c = $('manual').value.trim(); if (!c) return;
+  const msg = onSkip && onSkip(c);
+  if (msg) { $('scanStatus').textContent = msg; $('manual').value = ''; return; }
+  stopScan(); onCode(c);
+};
 
 // ---------- Audio ----------
 const audio = new Audio();
@@ -431,41 +451,63 @@ $('aResults').onclick = ev => {
 
 // ---------- Erfassen ----------
 const byBack = (a, b) => (a[1].kind || '').localeCompare(b[1].kind || '') || String(a[1].back).localeCompare(String(b[1].back)) || (a[1].title || '').localeCompare(b[1].title || '');
-let cCode = null, capN = 0;
+let cCode = null, capN = 0, lastCode = null;
+const Y0 = 1957, Y1 = 2026;
+$('cYears').innerHTML = Array.from({length: 2030 - 1955}, (_, i) => 1955 + i).map(y =>
+  y < Y0 || y > Y1 ? `<span class="${y % 10 < 5 ? 'd' : ''}"></span>` : `<button type="button" data-y="${y}" class="${y % 10 < 5 ? 'd' : ''}">${y}</button>`
+).join('');
 const ckind = () => $('ckCountry').checked ? 'country' : 'year';
 function setCKind() {
   const y = ckind() === 'year';
-  $('cBack').placeholder = y ? 'z. B. 1985' : 'z. B. Schweden';
-  $('cBack').inputMode = y ? 'numeric' : 'text';
+  $('cYears').style.display = y ? '' : 'none';
+  $('cCountryBox').style.display = y ? 'none' : '';
 }
-$('ckYear').onchange = $('ckCountry').onchange = () => { setCKind(); $('cBack').focus(); };
+$('ckYear').onchange = $('ckCountry').onchange = () => { setCKind(); if (ckind() === 'country') $('cBack').focus(); };
 function capInfo() {
   const open = Object.values(map).filter(e => !hasSong(e)).length;
   $('capInfo').textContent = `${Object.keys(map).length} Karten erfasst, davon ${open} noch ohne Song.` + (capN ? ` In dieser Runde: ${capN}.` : '');
 }
-const scanToCapture = () => startScan(`Karte erfassen${capN ? ` (${capN} in dieser Runde)` : ''}`, code => {
+function renderChips() {
+  const n = {};
+  Object.values(map).forEach(e => { if (e.kind === 'country' && e.back) n[e.back] = (n[e.back] || 0) + 1; });
+  $('cChips').innerHTML = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)).slice(0, 15)
+    .map(c => `<button type="button" class="small" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+}
+function openCap(code) {
   cCode = code;
   const e = map[code];
-  $('cCode').textContent = 'Karte: ' + code;
-  $('cExisting').textContent = e ? `Schon erfasst: ${e.back}${hasSong(e) ? ` · Song: ${e.title} – ${e.artist}` : ''}` : '';
+  $('cCode').textContent = 'Karte: ' + code + (e && e.back ? ` · bisher ${e.back}` : '');
   if (e && e.kind) $(e.kind === 'country' ? 'ckCountry' : 'ckYear').checked = true;
   setCKind();
-  $('cBack').value = e ? e.back : '';
+  $('cYears').querySelectorAll('button').forEach(b => b.classList.toggle('cur', !!e && e.kind !== 'country' && b.dataset.y === String(e.back)));
+  $('cBack').value = e && e.kind === 'country' ? e.back : '';
+  renderChips();
   $('capStart').style.display = 'none';
   $('capForm').style.display = '';
   show('vCapture', 'capture');
-  $('cBack').focus();
-});
-$('startCapture').onclick = () => { capN = 0; scanToCapture(); };
-$('capForm').onsubmit = ev => {
-  ev.preventDefault();
-  const kind = ckind(), back = $('cBack').value.trim();
-  if (kind === 'year' ? !/^\d{4}$/.test(back) : !back) { toast(kind === 'year' ? 'Bitte ein Jahr mit 4 Ziffern eintragen' : 'Bitte ein Land eintragen'); $('cBack').focus(); return; }
+}
+const scanToCapture = () => {
+  startScan(`Karte erfassen${capN ? ` (${capN} in dieser Runde)` : ''}`, openCap,
+    code => map[code] && map[code].back ? `Schon erfasst (${map[code].back}). Nächste Karte.` : '');
+  const e = lastCode && map[lastCode];
+  if (e) $('scanLast').innerHTML = `Zuletzt: <b>${esc(e.back)}</b><button type="button" class="small ghost" id="lastEdit">Ändern</button>`;
+};
+function saveCap(kind, back) {
   const old = map[cCode];
   map[cCode] = {...old, kind, back, captured: old?.captured || new Date().toISOString()};
-  save(); capN++;
-  toast(hasSong(old) && old.back !== back ? 'Gespeichert – Song prüfen, Rückseite hat sich geändert' : 'Gespeichert');
+  save(); if (!old || !old.back) capN++; lastCode = cCode;
+  toast(hasSong(old) && old.back !== back ? `${back} gespeichert – Song prüfen` : `${back} gespeichert`);
   scanToCapture();
+}
+$('scanLast').onclick = ev => { if (ev.target.id === 'lastEdit') { stopScan(); openCap(lastCode); } };
+$('cYears').onclick = ev => { const b = ev.target.closest('button[data-y]'); if (b) saveCap('year', b.dataset.y); };
+$('cChips').onclick = ev => { const b = ev.target.closest('button[data-c]'); if (b) saveCap('country', b.dataset.c); };
+$('startCapture').onclick = () => { capN = 0; lastCode = null; scanToCapture(); };
+$('capForm').onsubmit = ev => {
+  ev.preventDefault();
+  const back = $('cBack').value.trim();
+  if (!back) { toast('Bitte ein Land eintragen'); $('cBack').focus(); return; }
+  saveCap('country', back);
 };
 $('cSkip').onclick = scanToCapture;
 $('cDone').onclick = () => $('tCapture').onclick();
