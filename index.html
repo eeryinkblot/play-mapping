@@ -232,7 +232,7 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
       </div>
     </div>
   </section>
-  <p class="sub" style="text-align:center;margin-top:28px">Version 7 · Top 30</p>
+  <p class="sub" style="text-align:center;margin-top:28px">Version <span id="ver"></span></p>
 </main>
 <div class="toast" id="toast"></div>
 
@@ -240,6 +240,22 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
 <script>
 {
 const $ = id => document.getElementById(id);
+// ---------- Selbst-Aktualisierung ----------
+const APP_VERSION = 8;
+$('ver').textContent = APP_VERSION;
+async function checkUpdate() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), {cache: 'no-store'});
+    const {v} = await r.json();
+    const tried = sessionStorage.getItem('play-upd');
+    if (v > APP_VERSION && tried !== String(v)) {
+      sessionStorage.setItem('play-upd', String(v));
+      location.replace(location.pathname + '?v=' + v + '-' + Date.now().toString(36));
+    }
+  } catch {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 const KEY = 'play-mapping-v1';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yearOf = d => d ? String(d).slice(0, 4) : '';
