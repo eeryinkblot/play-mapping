@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f2a2e">
+<title>Play – eigene Songs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;600;700&display=swap">
+<style>
+:root{--bg:#0f2a2e;--panel:#163a40;--line:#24535a;--ink:#f3f7f6;--mute:#a9c4c2;--acc:#ff5d4a;--ok:#ffd23f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+h1{font:28px/1.05 "Archivo Black",sans-serif;margin:4px 0 2px;letter-spacing:.01em}
+h1 b{color:var(--acc)}
+h2{font:22px/1.1 "Archivo Black",sans-serif;margin:0 0 12px}
+p{margin:0 0 12px}
+.sub{color:var(--mute);font-size:14px;margin-bottom:16px}
+nav{display:flex;gap:6px;margin-bottom:18px}
+nav button{flex:1;background:var(--panel);color:var(--mute);border:1px solid var(--line)}
+nav button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:12px;border:0;cursor:pointer;background:var(--acc);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.small{min-height:36px;padding:6px 12px;font-size:14px}
+button:focus-visible,input:focus-visible,.btn:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+input{font:16px Inter,sans-serif;width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0b2124;color:var(--ink)}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1}
+.view{display:none}.view.on{display:block}
+.cam{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:3/4;max-height:60vh;margin:0 auto 12px}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.cam .frame{position:absolute;inset:18%;border:4px solid var(--ok);border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.status{color:var(--mute);font-size:14px;min-height:21px}
+.disc{width:min(70vw,300px);aspect-ratio:1;margin:18px auto;border-radius:50%;background:repeating-radial-gradient(circle,#111 0 3px,#1c1c1c 3px 6px);display:grid;place-items:center;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.disc::after{content:"";width:34%;aspect-ratio:1;border-radius:50%;background:var(--acc);border:6px solid #111}
+.disc.spin{animation:spin 2.4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.disc.spin{animation:none}}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:6px 0 16px}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.reveal{background:var(--panel);border-radius:16px;padding:16px;display:flex;gap:14px;align-items:center;margin-bottom:14px}
+.reveal img{width:88px;height:88px;border-radius:10px;flex:none}
+.reveal .t{font-weight:700;font-size:18px;line-height:1.25}
+.reveal .a{color:var(--mute)}
+.yr{font:30px/1 "Archivo Black",sans-serif;color:var(--ok);margin-top:6px}
+.list{list-style:none;margin:12px 0 0;padding:0}
+.list li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.list img{width:52px;height:52px;border-radius:8px;flex:none;background:#000}
+.list .info{flex:1}
+.list .t{font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.list .a{color:var(--mute);font-size:14px;overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:1px 7px;border-radius:6px;background:var(--line);color:var(--ink)}
+.tag.match{background:var(--ok);color:#1a1a1a}
+.tag.warn{background:#7a2b22;color:#ffd9d3}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.seg label{margin:0 0 8px;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:16px;cursor:pointer}
+.seg input{width:auto;min-height:0}
+.card{background:var(--panel);border-radius:16px;padding:16px;margin-bottom:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+.empty{color:var(--mute);padding:20px 0;text-align:center}
+details{margin-top:12px;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>PLAY <b>·</b> eigene Songs</h1>
+  <p class="sub">Karte scannen, eigenen Song hören, Jahr oder Land raten.</p>
+  <nav>
+    <button id="tPlay" class="on">Spielen</button>
+    <button id="tAssign">Zuordnen</button>
+    <button id="tList">Karten (<span id="count">0</span>)</button>
+  </nav>
+
+  <!-- Scanner -->
+  <section id="vScan" class="view">
+    <h2 id="scanTitle">Karte scannen</h2>
+    <div class="cam"><video id="video" playsinline muted></video><div class="frame"></div></div>
+    <p class="status" id="scanStatus">Kamera wird gestartet …</p>
+    <details>
+      <summary>Code von Hand eingeben</summary>
+      <div class="row" style="margin-top:8px">
+        <input id="manual" placeholder="Inhalt des QR-Codes">
+        <button id="manualGo" class="small" style="flex:none">OK</button>
+      </div>
+    </details>
+  </section>
+
+  <!-- Start / Spielen -->
+  <section id="vHome" class="view on">
+    <div class="card">
+      <h2>Bereit?</h2>
+      <p>Scanne eine Karte. Der Song läuft, ohne dass Titel oder Interpret angezeigt werden.</p>
+      <button id="startPlay" style="width:100%">Karte scannen</button>
+    </div>
+  </section>
+
+  <!-- Player -->
+  <section id="vPlayer" class="view">
+    <div class="disc" id="disc"></div>
+    <div class="bar"><i id="prog"></i></div>
+    <div class="row">
+      <button id="pp">▶ Abspielen</button>
+      <button id="rev" class="ghost">Auflösen</button>
+    </div>
+    <div id="revealBox" style="margin-top:14px"></div>
+    <button id="next" style="width:100%;margin-top:8px">Nächste Karte</button>
+  </section>
+
+  <!-- Unbekannte Karte -->
+  <section id="vUnknown" class="view">
+    <div class="card">
+      <h2>Neue Karte</h2>
+      <p>Dieser Karte ist noch kein Song zugeordnet.</p>
+      <p class="code" id="unkCode"></p>
+      <div class="row">
+        <button id="unkAssign">Jetzt zuordnen</button>
+        <button id="unkNext" class="ghost">Andere Karte</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Zuordnen -->
+  <section id="vAssign" class="view">
+    <div id="assignStart" class="card">
+      <h2>Songs zuordnen</h2>
+      <p>Karte scannen, Jahr oder Land von der Rückseite eintragen, passenden Song suchen.</p>
+      <button id="startAssign" style="width:100%">Karte scannen</button>
+    </div>
+    <div id="assignForm" style="display:none">
+      <div class="card">
+        <p class="code" id="aCode"></p>
+        <div id="aCurrent"></div>
+        <label>Rückseite der Karte zeigt</label>
+        <div class="row seg">
+          <label><input type="radio" name="kind" id="kYear" value="year" checked> Jahr</label>
+          <label><input type="radio" name="kind" id="kCountry" value="country"> Land</label>
+        </div>
+        <input id="aYear" placeholder="z. B. 1985">
+        <label for="aQuery">Song suchen</label>
+        <form id="aForm" class="row">
+          <input id="aQuery" placeholder="Titel oder Interpret">
+          <button style="flex:none">Suchen</button>
+        </form>
+      </div>
+      <p class="status" id="aStatus"></p>
+      <ul class="list" id="aResults"></ul>
+      <button id="aCancel" class="ghost" style="width:100%;margin-top:14px">Abbrechen</button>
+    </div>
+  </section>
+
+  <!-- Liste -->
+  <section id="vList" class="view">
+    <h2>Zugeordnete Karten</h2>
+    <input id="lFilter" placeholder="Filtern nach Titel, Interpret, Jahr, Land">
+    <ul class="list" id="lItems"></ul>
+    <div class="card" style="margin-top:18px">
+      <p><b>Sichern &amp; teilen</b><br><span class="sub">Die Zuordnung liegt nur in diesem Browser. Exportiere sie als Datei, um sie zu sichern oder auf ein anderes Handy zu übertragen.</span></p>
+      <div class="row">
+        <button id="exp" class="ghost">Exportieren</button>
+        <label class="btn ghost" style="margin:0">Importieren<input id="imp" type="file" accept=".json,application/json" hidden></label>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEY = 'play-mapping-v1';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yearOf = d => d ? String(d).slice(0, 4) : '';
+const kindNow = () => $('kCountry').checked ? 'country' : 'year';
+const wantYear = () => kindNow() === 'year' ? $('aYear').value.trim() : '';
+
+let map = {};
+try { map = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(map)); } catch {} $('count').textContent = Object.keys(map).length; };
+save();
+
+let toastT;
+const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); };
+
+// ---------- Ansichten ----------
+const views = ['vScan','vHome','vPlayer','vUnknown','vAssign','vList'];
+const tabs = {tPlay:'play', tAssign:'assign', tList:'list'};
+const show = (v, tab) => {
+  views.forEach(x => $(x).classList.toggle('on', x === v));
+  if (tab) Object.keys(tabs).forEach(t => $(t).classList.toggle('on', tabs[t] === tab));
+  if (v !== 'vScan') stopScan();
+  if (v !== 'vPlayer' && v !== 'vAssign') stopAudio();
+};
+$('tPlay').onclick = () => show('vHome', 'play');
+$('tAssign').onclick = () => { $('assignStart').style.display = ''; $('assignForm').style.display = 'none'; show('vAssign', 'assign'); };
+$('tList').onclick = () => { renderList(); show('vList', 'list'); };
+
+// ---------- Scanner ----------
+const video = $('video');
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d', {willReadFrequently: true});
+let stream = null, raf = 0, onCode = null;
+
+async function startScan(title, cb) {
+  onCode = cb;
+  $('scanTitle').textContent = title;
+  $('manual').value = '';
+  show('vScan');
+  $('scanStatus').textContent = 'Kamera wird gestartet …';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false});
+    video.srcObject = stream;
+    await video.play();
+    $('scanStatus').textContent = 'QR-Code in den Rahmen halten.';
+    tick();
+  } catch (e) {
+    $('scanStatus').textContent = 'Kamera nicht verfügbar (' + e.name + '). Die Seite muss über https laufen. Code alternativ unten eingeben.';
+  }
+}
+function tick() {
+  if (!stream) return;
+  if (video.readyState >= 2 && window.jsQR) {
+    const s = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+    const w = canvas.width = Math.round(video.videoWidth * s);
+    const h = canvas.height = Math.round(video.videoHeight * s);
+    ctx.drawImage(video, 0, 0, w, h);
+    const r = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, {inversionAttempts: 'attemptBoth'});
+    if (r && r.data) { const code = r.data.trim(); stopScan(); navigator.vibrate?.(60); onCode(code); return; }
+  }
+  raf = requestAnimationFrame(tick);
+}
+function stopScan() {
+  cancelAnimationFrame(raf);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+}
+$('manualGo').onclick = () => { const c = $('manual').value.trim(); if (c) { stopScan(); onCode(c); } };
+
+// ---------- Audio ----------
+const audio = new Audio();
+audio.preload = 'auto';
+const stopAudio = () => { audio.pause(); };
+const syncPP = () => { $('pp').textContent = audio.paused ? '▶ Abspielen' : '❚❚ Pause'; $('disc').classList.toggle('spin', !audio.paused); };
+audio.addEventListener('play', syncPP);
+audio.addEventListener('pause', syncPP);
+audio.addEventListener('ended', syncPP);
+audio.addEventListener('timeupdate', () => { $('prog').style.width = (audio.duration ? audio.currentTime / audio.duration * 100 : 0) + '%'; });
+$('pp').onclick = () => { if (audio.paused) audio.play().catch(() => toast('Wiedergabe nicht möglich')); else audio.pause(); };
+
+// ---------- Spielen ----------
+let current = null;
+const scanToPlay = () => startScan('Karte scannen', code => {
+  const e = map[code];
+  if (!e) { current = code; $('unkCode').textContent = code; show('vUnknown'); return; }
+  current = code;
+  $('revealBox').innerHTML = '';
+  $('rev').disabled = false;
+  $('prog').style.width = '0';
+  audio.src = e.preview;
+  show('vPlayer');
+  audio.play().catch(() => {}).finally(syncPP);
+});
+$('startPlay').onclick = scanToPlay;
+$('next').onclick = () => { stopAudio(); scanToPlay(); };
+$('unkNext').onclick = scanToPlay;
+$('unkAssign').onclick = () => { show('vAssign', 'assign'); openAssign(current); };
+$('rev').onclick = () => {
+  const e = map[current]; if (!e) return;
+  $('revealBox').innerHTML = `<div class="reveal">
+    ${e.art ? `<img src="${esc(e.art)}" alt="">` : ''}
+    <div><div class="t">${esc(e.title)}</div><div class="a">${esc(e.artist)}</div><div class="yr">${esc(e.back)}</div></div>
+  </div>${e.link ? `<a class="btn ghost" style="width:100%" href="${esc(e.link)}" target="_blank" rel="noopener">Ganzen Song in Apple Music</a>` : ''}`;
+};
+
+// ---------- Zuordnen ----------
+let aCode = null, results = [];
+$('startAssign').onclick = () => startScan('Karte zum Zuordnen scannen', code => { show('vAssign', 'assign'); openAssign(code); });
+$('aCancel').onclick = () => { stopAudio(); $('tAssign').onclick(); };
+
+function openAssign(code) {
+  aCode = code;
+  const e = map[code];
+  $('assignStart').style.display = 'none';
+  $('assignForm').style.display = '';
+  $('aCode').textContent = 'Karte: ' + code;
+  $('aCurrent').innerHTML = e ? `<p>Aktuell: <b>${esc(e.title)}</b> – ${esc(e.artist)} <span class="tag">${esc(e.back)}</span></p>` : '';
+  $((e && e.kind === 'country') ? 'kCountry' : 'kYear').checked = true;
+  setKind();
+  $('aYear').value = e ? e.back : '';
+  $('aQuery').value = '';
+  $('aResults').innerHTML = '';
+  $('aStatus').textContent = '';
+  ($('aYear').value ? $('aQuery') : $('aYear')).focus();
+}
+
+function itunes(term) {
+  return new Promise((res, rej) => {
+    const cb = 'it' + Date.now() + Math.floor(Math.random() * 1000);
+    const s = document.createElement('script');
+    const done = () => { clearTimeout(t); delete window[cb]; s.remove(); };
+    const t = setTimeout(() => { done(); rej(new Error('Zeitüberschreitung')); }, 10000);
+    window[cb] = d => { done(); res(d.results || []); };
+    s.onerror = () => { done(); rej(new Error('Netzwerkfehler')); };
+    s.src = 'https://itunes.apple.com/search?media=music&entity=song&limit=30&country=de&term=' + encodeURIComponent(term) + '&callback=' + cb;
+    document.head.appendChild(s);
+  });
+}
+
+function setKind() {
+  const y = kindNow() === 'year';
+  $('aYear').placeholder = y ? 'z. B. 1985' : 'z. B. Schweden';
+  $('aYear').inputMode = y ? 'numeric' : 'text';
+}
+$('kYear').onchange = $('kCountry').onchange = setKind;
+
+$('aForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const q = $('aQuery').value.trim(); if (!q) return;
+  $('aStatus').textContent = 'Suche …';
+  $('aResults').innerHTML = '';
+  try {
+    const want = wantYear();
+    results = (await itunes(q)).filter(r => r.previewUrl);
+    results.sort((a, b) => (yearOf(b.releaseDate) === want) - (yearOf(a.releaseDate) === want));
+    $('aStatus').textContent = results.length ? `${results.length} Treffer${want ? ' – passende Jahre zuerst' : ''}` : 'Keine Treffer.';
+    $('aResults').innerHTML = results.map((r, i) => {
+      const y = yearOf(r.releaseDate);
+      const cls = !want ? '' : y === want ? 'match' : 'warn';
+      return `<li>
+        <img src="${esc(r.artworkUrl100)}" alt="">
+        <div class="info"><div class="t">${esc(r.trackName)}</div><div class="a">${esc(r.artistName)} · ${esc(r.collectionName)}</div><span class="tag ${cls}">${esc(y)}</span></div>
+        <button class="small ghost" data-p="${i}" aria-label="Vorhören">▶</button>
+        <button class="small" data-c="${i}">Wählen</button>
+      </li>`;
+    }).join('');
+  } catch (e) {
+    $('aStatus').textContent = 'Suche fehlgeschlagen: ' + e.message;
+  }
+};
+
+$('aResults').onclick = ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.p != null) {
+    const r = results[b.dataset.p];
+    if (!audio.paused && audio.src === r.previewUrl) { audio.pause(); return; }
+    audio.src = r.previewUrl; audio.play().catch(() => toast('Wiedergabe nicht möglich'));
+    return;
+  }
+  const r = results[b.dataset.c];
+  const kind = kindNow(), back = $('aYear').value.trim();
+  if (kind === 'year' ? !/^\d{4}$/.test(back) : !back) { toast(kind === 'year' ? 'Bitte zuerst das Jahr der Karte eintragen' : 'Bitte zuerst das Land der Karte eintragen'); $('aYear').focus(); return; }
+  stopAudio();
+  map[aCode] = {
+    kind, back, title: r.trackName, artist: r.artistName, album: r.collectionName,
+    released: yearOf(r.releaseDate), preview: r.previewUrl,
+    art: (r.artworkUrl100 || '').replace('100x100', '300x300'), link: r.trackViewUrl, trackId: r.trackId,
+    updated: new Date().toISOString()
+  };
+  save();
+  toast(kind === 'country' || yearOf(r.releaseDate) === back ? 'Gespeichert' : 'Gespeichert (Jahr im Katalog weicht ab)');
+  $('startAssign').onclick();
+};
+
+// ---------- Liste ----------
+function renderList() {
+  const f = $('lFilter').value.trim().toLowerCase();
+  const rows = Object.entries(map)
+    .filter(([, e]) => !f || [e.title, e.artist, e.back].join(' ').toLowerCase().includes(f))
+    .sort((a, b) => (a[1].kind || '').localeCompare(b[1].kind || '') || String(a[1].back).localeCompare(String(b[1].back)) || a[1].title.localeCompare(b[1].title));
+  $('lItems').innerHTML = rows.length ? rows.map(([code, e]) => `<li>
+    ${e.art ? `<img src="${esc(e.art)}" alt="">` : '<img alt="">'}
+    <div class="info"><div class="t">${esc(e.title)}</div><div class="a">${esc(e.artist)}</div><span class="tag">${esc(e.back)}</span></div>
+    <button class="small ghost" data-e="${esc(code)}">Ändern</button>
+    <button class="small ghost" data-d="${esc(code)}" aria-label="Löschen">✕</button>
+  </li>`).join('') : '<li class="empty">Noch keine Karten zugeordnet.</li>';
+}
+$('lFilter').oninput = renderList;
+$('lItems').onclick = ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.e != null) { show('vAssign', 'assign'); openAssign(b.dataset.e); return; }
+  const code = b.dataset.d;
+  if (b.dataset.sure) { delete map[code]; save(); renderList(); toast('Gelöscht'); }
+  else { b.dataset.sure = 1; b.textContent = 'Sicher?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = '✕'; } }, 3000); }
+};
+$('exp').onclick = () => {
+  const blob = new Blob([JSON.stringify(map, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'play-mapping-' + new Date().toLocaleDateString('sv') + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('imp').onchange = async ev => {
+  const file = ev.target.files[0]; if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    let n = 0;
+    for (const [k, v] of Object.entries(data)) if (v && v.preview && v.title) { map[k] = v; n++; }
+    save(); renderList(); toast(n + ' Karten importiert');
+  } catch { toast('Datei konnte nicht gelesen werden'); }
+  ev.target.value = '';
+};
+}
+</script>
+</body>
+</html>
