@@ -14,11 +14,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-u
 main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
 h1{font:28px/1.05 "Archivo Black",sans-serif;margin:4px 0 2px;letter-spacing:.01em}
 h1 b{color:var(--acc)}
+h3{font-size:17px;margin:22px 0 4px}
 h2{font:22px/1.1 "Archivo Black",sans-serif;margin:0 0 12px}
 p{margin:0 0 12px}
 .sub{color:var(--mute);font-size:14px;margin-bottom:16px}
 nav{display:flex;gap:6px;margin-bottom:18px}
-nav button{flex:1;background:var(--panel);color:var(--mute);border:1px solid var(--line)}
+nav button{flex:1;padding:10px 4px;font-size:15px;background:var(--panel);color:var(--mute);border:1px solid var(--line)}
 nav button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:12px;border:0;cursor:pointer;background:var(--acc);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
@@ -70,6 +71,7 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
   <p class="sub">Karte scannen, eigenen Song hören, Jahr oder Land raten.</p>
   <nav>
     <button id="tPlay" class="on">Spielen</button>
+    <button id="tCapture">Erfassen</button>
     <button id="tAssign">Zuordnen</button>
     <button id="tList">Karten (<span id="count">0</span>)</button>
   </nav>
@@ -113,7 +115,7 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
   <section id="vUnknown" class="view">
     <div class="card">
       <h2>Neue Karte</h2>
-      <p>Dieser Karte ist noch kein Song zugeordnet.</p>
+      <p id="unkText">Dieser Karte ist noch kein Song zugeordnet.</p>
       <p class="code" id="unkCode"></p>
       <div class="row">
         <button id="unkAssign">Jetzt zuordnen</button>
@@ -122,12 +124,42 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
     </div>
   </section>
 
+  <!-- Erfassen -->
+  <section id="vCapture" class="view">
+    <div id="capStart" class="card">
+      <h2>Karten erfassen</h2>
+      <p>Nur scannen und Jahr oder Land von der Rückseite eintragen. Die Songs kann später jemand anderes unter „Zuordnen“ auswählen.</p>
+      <button id="startCapture" style="width:100%">Erfassen starten</button>
+      <p class="sub" id="capInfo" style="margin:10px 0 0"></p>
+    </div>
+    <form id="capForm" class="card" style="display:none">
+      <h2>Rückseite eintragen</h2>
+      <p class="code" id="cCode"></p>
+      <p class="sub" id="cExisting" style="margin-bottom:8px"></p>
+      <div class="row seg">
+        <label><input type="radio" name="ckind" id="ckYear" checked> Jahr</label>
+        <label><input type="radio" name="ckind" id="ckCountry"> Land</label>
+      </div>
+      <input id="cBack" inputmode="numeric" placeholder="z. B. 1985" autocomplete="off">
+      <button style="width:100%;margin-top:12px">Speichern &amp; nächste Karte</button>
+      <div class="row" style="margin-top:8px">
+        <button type="button" id="cSkip" class="ghost">Überspringen</button>
+        <button type="button" id="cDone" class="ghost">Fertig</button>
+      </div>
+    </form>
+  </section>
+
   <!-- Zuordnen -->
   <section id="vAssign" class="view">
-    <div id="assignStart" class="card">
-      <h2>Songs zuordnen</h2>
-      <p>Karte scannen, Jahr oder Land von der Rückseite eintragen, passenden Song suchen.</p>
-      <button id="startAssign" style="width:100%">Karte scannen</button>
+    <div id="assignStart">
+      <div class="card">
+        <h2>Songs zuordnen</h2>
+        <p>Karte scannen oder unten eine offene Karte wählen, dann einen passenden Song suchen.</p>
+        <button id="startAssign" style="width:100%">Karte scannen</button>
+      </div>
+      <h3>Offene Karten (<span id="openCount">0</span>)</h3>
+      <p class="sub" style="margin:0">Erfasst, aber noch ohne Song.</p>
+      <ul class="list" id="openList"></ul>
     </div>
     <div id="assignForm" style="display:none">
       <div class="card">
@@ -153,7 +185,8 @@ details{margin-top:12px;color:var(--mute);font-size:14px}
 
   <!-- Liste -->
   <section id="vList" class="view">
-    <h2>Zugeordnete Karten</h2>
+    <h2>Alle Karten</h2>
+    <p class="sub" id="lInfo"></p>
     <input id="lFilter" placeholder="Filtern nach Titel, Interpret, Jahr, Land">
     <ul class="list" id="lItems"></ul>
     <div class="card" style="margin-top:18px">
@@ -186,8 +219,9 @@ let toastT;
 const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); };
 
 // ---------- Ansichten ----------
-const views = ['vScan','vHome','vPlayer','vUnknown','vAssign','vList'];
-const tabs = {tPlay:'play', tAssign:'assign', tList:'list'};
+const views = ['vScan','vHome','vPlayer','vUnknown','vCapture','vAssign','vList'];
+const tabs = {tPlay:'play', tCapture:'capture', tAssign:'assign', tList:'list'};
+const hasSong = e => !!(e && e.preview);
 const show = (v, tab) => {
   views.forEach(x => $(x).classList.toggle('on', x === v));
   if (tab) Object.keys(tabs).forEach(t => $(t).classList.toggle('on', tabs[t] === tab));
@@ -195,7 +229,8 @@ const show = (v, tab) => {
   if (v !== 'vPlayer' && v !== 'vAssign') stopAudio();
 };
 $('tPlay').onclick = () => show('vHome', 'play');
-$('tAssign').onclick = () => { $('assignStart').style.display = ''; $('assignForm').style.display = 'none'; show('vAssign', 'assign'); };
+$('tAssign').onclick = () => { $('assignStart').style.display = ''; $('assignForm').style.display = 'none'; renderOpen(); show('vAssign', 'assign'); };
+$('tCapture').onclick = () => { $('capStart').style.display = ''; $('capForm').style.display = 'none'; capInfo(); show('vCapture', 'capture'); };
 $('tList').onclick = () => { renderList(); show('vList', 'list'); };
 
 // ---------- Scanner ----------
@@ -254,7 +289,12 @@ $('pp').onclick = () => { if (audio.paused) audio.play().catch(() => toast('Wied
 let current = null;
 const scanToPlay = () => startScan('Karte scannen', code => {
   const e = map[code];
-  if (!e) { current = code; $('unkCode').textContent = code; show('vUnknown'); return; }
+  if (!hasSong(e)) {
+    current = code;
+    $('unkCode').textContent = code;
+    $('unkText').textContent = e ? `Karte ist erfasst (${e.back}), aber noch ohne Song.` : 'Dieser Karte ist noch kein Song zugeordnet.';
+    show('vUnknown'); return;
+  }
   current = code;
   $('revealBox').innerHTML = '';
   $('rev').disabled = false;
@@ -266,7 +306,7 @@ const scanToPlay = () => startScan('Karte scannen', code => {
 $('startPlay').onclick = scanToPlay;
 $('next').onclick = () => { stopAudio(); scanToPlay(); };
 $('unkNext').onclick = scanToPlay;
-$('unkAssign').onclick = () => { show('vAssign', 'assign'); openAssign(current); };
+$('unkAssign').onclick = () => { aFrom = 'scan'; show('vAssign', 'assign'); openAssign(current); };
 $('rev').onclick = () => {
   const e = map[current]; if (!e) return;
   $('revealBox').innerHTML = `<div class="reveal">
@@ -276,8 +316,8 @@ $('rev').onclick = () => {
 };
 
 // ---------- Zuordnen ----------
-let aCode = null, results = [];
-$('startAssign').onclick = () => startScan('Karte zum Zuordnen scannen', code => { show('vAssign', 'assign'); openAssign(code); });
+let aCode = null, results = [], aFrom = 'scan';
+$('startAssign').onclick = () => startScan('Karte zum Zuordnen scannen', code => { aFrom = 'scan'; show('vAssign', 'assign'); openAssign(code); });
 $('aCancel').onclick = () => { stopAudio(); $('tAssign').onclick(); };
 
 function openAssign(code) {
@@ -286,7 +326,7 @@ function openAssign(code) {
   $('assignStart').style.display = 'none';
   $('assignForm').style.display = '';
   $('aCode').textContent = 'Karte: ' + code;
-  $('aCurrent').innerHTML = e ? `<p>Aktuell: <b>${esc(e.title)}</b> – ${esc(e.artist)} <span class="tag">${esc(e.back)}</span></p>` : '';
+  $('aCurrent').innerHTML = hasSong(e) ? `<p>Aktuell: <b>${esc(e.title)}</b> – ${esc(e.artist)} <span class="tag">${esc(e.back)}</span></p>` : '';
   $((e && e.kind === 'country') ? 'kCountry' : 'kYear').checked = true;
   setKind();
   $('aYear').value = e ? e.back : '';
@@ -379,14 +419,68 @@ $('aResults').onclick = ev => {
   if (kind === 'year' ? !/^\d{4}$/.test(back) : !back) { toast(kind === 'year' ? 'Bitte zuerst das Jahr der Karte eintragen' : 'Bitte zuerst das Land der Karte eintragen'); $('aYear').focus(); return; }
   stopAudio();
   map[aCode] = {
-    kind, back, title: r.trackName, artist: r.artistName, album: r.collectionName,
+    ...map[aCode], kind, back, title: r.trackName, artist: r.artistName, album: r.collectionName,
     released: yearOf(r.releaseDate), preview: r.previewUrl,
     art: (r.artworkUrl100 || '').replace('100x100', '300x300'), link: r.trackViewUrl, trackId: r.trackId,
     updated: new Date().toISOString()
   };
   save();
   toast(kind === 'country' || yearOf(r.releaseDate) === back ? 'Gespeichert' : 'Gespeichert (Jahr im Katalog weicht ab)');
-  $('startAssign').onclick();
+  if (aFrom === 'list') $('tAssign').onclick(); else $('startAssign').onclick();
+};
+
+// ---------- Erfassen ----------
+const byBack = (a, b) => (a[1].kind || '').localeCompare(b[1].kind || '') || String(a[1].back).localeCompare(String(b[1].back)) || (a[1].title || '').localeCompare(b[1].title || '');
+let cCode = null, capN = 0;
+const ckind = () => $('ckCountry').checked ? 'country' : 'year';
+function setCKind() {
+  const y = ckind() === 'year';
+  $('cBack').placeholder = y ? 'z. B. 1985' : 'z. B. Schweden';
+  $('cBack').inputMode = y ? 'numeric' : 'text';
+}
+$('ckYear').onchange = $('ckCountry').onchange = () => { setCKind(); $('cBack').focus(); };
+function capInfo() {
+  const open = Object.values(map).filter(e => !hasSong(e)).length;
+  $('capInfo').textContent = `${Object.keys(map).length} Karten erfasst, davon ${open} noch ohne Song.` + (capN ? ` In dieser Runde: ${capN}.` : '');
+}
+const scanToCapture = () => startScan(`Karte erfassen${capN ? ` (${capN} in dieser Runde)` : ''}`, code => {
+  cCode = code;
+  const e = map[code];
+  $('cCode').textContent = 'Karte: ' + code;
+  $('cExisting').textContent = e ? `Schon erfasst: ${e.back}${hasSong(e) ? ` · Song: ${e.title} – ${e.artist}` : ''}` : '';
+  if (e && e.kind) $(e.kind === 'country' ? 'ckCountry' : 'ckYear').checked = true;
+  setCKind();
+  $('cBack').value = e ? e.back : '';
+  $('capStart').style.display = 'none';
+  $('capForm').style.display = '';
+  show('vCapture', 'capture');
+  $('cBack').focus();
+});
+$('startCapture').onclick = () => { capN = 0; scanToCapture(); };
+$('capForm').onsubmit = ev => {
+  ev.preventDefault();
+  const kind = ckind(), back = $('cBack').value.trim();
+  if (kind === 'year' ? !/^\d{4}$/.test(back) : !back) { toast(kind === 'year' ? 'Bitte ein Jahr mit 4 Ziffern eintragen' : 'Bitte ein Land eintragen'); $('cBack').focus(); return; }
+  const old = map[cCode];
+  map[cCode] = {...old, kind, back, captured: old?.captured || new Date().toISOString()};
+  save(); capN++;
+  toast(hasSong(old) && old.back !== back ? 'Gespeichert – Song prüfen, Rückseite hat sich geändert' : 'Gespeichert');
+  scanToCapture();
+};
+$('cSkip').onclick = scanToCapture;
+$('cDone').onclick = () => $('tCapture').onclick();
+
+function renderOpen() {
+  const rows = Object.entries(map).filter(([, e]) => !hasSong(e)).sort(byBack);
+  $('openCount').textContent = rows.length;
+  $('openList').innerHTML = rows.length ? rows.map(([code, e]) => `<li>
+    <div class="info"><span class="tag">${esc(e.back)}</span> <span class="code">${esc(code)}</span></div>
+    <button class="small" data-o="${esc(code)}">Zuordnen</button>
+  </li>`).join('') : '<li class="empty">Keine offenen Karten.</li>';
+}
+$('openList').onclick = ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  aFrom = 'list'; openAssign(b.dataset.o);
 };
 
 // ---------- Liste ----------
@@ -394,18 +488,20 @@ function renderList() {
   const f = $('lFilter').value.trim().toLowerCase();
   const rows = Object.entries(map)
     .filter(([, e]) => !f || [e.title, e.artist, e.back].join(' ').toLowerCase().includes(f))
-    .sort((a, b) => (a[1].kind || '').localeCompare(b[1].kind || '') || String(a[1].back).localeCompare(String(b[1].back)) || a[1].title.localeCompare(b[1].title));
+    .sort(byBack);
+  const all = Object.values(map), withSong = all.filter(hasSong).length;
+  $('lInfo').textContent = `${all.length} Karten · ${withSong} mit Song · ${all.length - withSong} offen`;
   $('lItems').innerHTML = rows.length ? rows.map(([code, e]) => `<li>
     ${e.art ? `<img src="${esc(e.art)}" alt="">` : '<img alt="">'}
-    <div class="info"><div class="t">${esc(e.title)}</div><div class="a">${esc(e.artist)}</div><span class="tag">${esc(e.back)}</span></div>
-    <button class="small ghost" data-e="${esc(code)}">Ändern</button>
+    <div class="info">${hasSong(e) ? `<div class="t">${esc(e.title)}</div><div class="a">${esc(e.artist)}</div>` : `<div class="a">Noch kein Song · <span class="code">${esc(code)}</span></div>`}<span class="tag">${esc(e.back)}</span></div>
+    <button class="small ghost" data-e="${esc(code)}">${hasSong(e) ? 'Ändern' : 'Zuordnen'}</button>
     <button class="small ghost" data-d="${esc(code)}" aria-label="Löschen">✕</button>
-  </li>`).join('') : '<li class="empty">Noch keine Karten zugeordnet.</li>';
+  </li>`).join('') : '<li class="empty">Noch keine Karten.</li>';
 }
 $('lFilter').oninput = renderList;
 $('lItems').onclick = ev => {
   const b = ev.target.closest('button'); if (!b) return;
-  if (b.dataset.e != null) { show('vAssign', 'assign'); openAssign(b.dataset.e); return; }
+  if (b.dataset.e != null) { aFrom = 'list'; show('vAssign', 'assign'); openAssign(b.dataset.e); return; }
   const code = b.dataset.d;
   if (b.dataset.sure) { delete map[code]; save(); renderList(); toast('Gelöscht'); }
   else { b.dataset.sure = 1; b.textContent = 'Sicher?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = '✕'; } }, 3000); }
@@ -423,7 +519,12 @@ $('imp').onchange = async ev => {
   try {
     const data = JSON.parse(await file.text());
     let n = 0;
-    for (const [k, v] of Object.entries(data)) if (v && v.preview && v.title) { map[k] = v; n++; }
+    for (const [k, v] of Object.entries(data)) {
+      if (!v || !(v.back || v.preview)) continue;
+      if (hasSong(v) || !hasSong(map[k])) map[k] = v;          // Song gewinnt, offene Karte überschreibt keinen Song
+      else map[k] = {...map[k], kind: v.kind, back: v.back};
+      n++;
+    }
     save(); renderList(); toast(n + ' Karten importiert');
   } catch { toast('Datei konnte nicht gelesen werden'); }
   ev.target.value = '';
