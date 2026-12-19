@@ -293,6 +293,7 @@ function openAssign(code) {
   $('aQuery').value = '';
   $('aResults').innerHTML = '';
   $('aStatus').textContent = '';
+  found = []; results = [];
   ($('aYear').value ? $('aQuery') : $('aYear')).focus();
 }
 
@@ -304,7 +305,7 @@ function itunes(term) {
     const t = setTimeout(() => { done(); rej(new Error('Zeitüberschreitung')); }, 10000);
     window[cb] = d => { done(); res(d.results || []); };
     s.onerror = () => { done(); rej(new Error('Netzwerkfehler')); };
-    s.src = 'https://itunes.apple.com/search?media=music&entity=song&limit=30&country=de&term=' + encodeURIComponent(term) + '&callback=' + cb;
+    s.src = 'https://itunes.apple.com/search?media=music&entity=song&limit=200&country=de&term=' + encodeURIComponent(term) + '&callback=' + cb;
     document.head.appendChild(s);
   });
 }
@@ -314,29 +315,52 @@ function setKind() {
   $('aYear').placeholder = y ? 'z. B. 1985' : 'z. B. Schweden';
   $('aYear').inputMode = y ? 'numeric' : 'text';
 }
-$('kYear').onchange = $('kCountry').onchange = setKind;
+$('kYear').onchange = $('kCountry').onchange = () => { setKind(); if (found.length) renderResults(); };
+
+let found = [], showAll = false;
+function renderResults() {
+  const want = wantYear();
+  const hidden = want && !showAll ? found.filter(r => yearOf(r.releaseDate) !== want).length : 0;
+  results = hidden ? found.filter(r => yearOf(r.releaseDate) === want) : found.slice().sort((a, b) => (yearOf(b.releaseDate) === want) - (yearOf(a.releaseDate) === want));
+  $('aStatus').innerHTML = !found.length ? 'Keine Treffer.'
+    : want ? (showAll
+        ? `${found.length} Treffer aus allen Jahren. <button type="button" class="small ghost" id="aOnly">Nur ${esc(want)}</button>`
+        : `${results.length} Treffer aus ${esc(want)}${hidden ? ` · ${hidden} aus anderen Jahren ausgeblendet` : ''}. ${hidden ? '<button type="button" class="small ghost" id="aAll">Alle zeigen</button>' : ''}`)
+    : `${found.length} Treffer`;
+  if (want && !showAll && !results.length && found.length) $('aStatus').insertAdjacentHTML('beforeend', '<br>Tipp: Im Katalog steht oft das Jahr eines Remasters oder einer Compilation. Versuch den Interpreten oder „Alle zeigen“.');
+  $('aResults').innerHTML = results.map((r, i) => {
+    const y = yearOf(r.releaseDate);
+    const cls = !want ? '' : y === want ? 'match' : 'warn';
+    return `<li>
+      <img src="${esc(r.artworkUrl100)}" alt="">
+      <div class="info"><div class="t">${esc(r.trackName)}</div><div class="a">${esc(r.artistName)} · ${esc(r.collectionName)}</div><span class="tag ${cls}">${esc(y)}</span></div>
+      <button class="small ghost" data-p="${i}" aria-label="Vorhören">▶</button>
+      <button class="small" data-c="${i}">Wählen</button>
+    </li>`;
+  }).join('');
+}
+$('aStatus').onclick = ev => {
+  if (ev.target.id === 'aAll') { showAll = true; renderResults(); }
+  if (ev.target.id === 'aOnly') { showAll = false; renderResults(); }
+};
+$('aYear').addEventListener('input', () => { if (found.length) renderResults(); });
 
 $('aForm').onsubmit = async ev => {
   ev.preventDefault();
   const q = $('aQuery').value.trim(); if (!q) return;
   $('aStatus').textContent = 'Suche …';
   $('aResults').innerHTML = '';
+  showAll = false;
   try {
-    const want = wantYear();
-    results = (await itunes(q)).filter(r => r.previewUrl);
-    results.sort((a, b) => (yearOf(b.releaseDate) === want) - (yearOf(a.releaseDate) === want));
-    $('aStatus').textContent = results.length ? `${results.length} Treffer${want ? ' – passende Jahre zuerst' : ''}` : 'Keine Treffer.';
-    $('aResults').innerHTML = results.map((r, i) => {
-      const y = yearOf(r.releaseDate);
-      const cls = !want ? '' : y === want ? 'match' : 'warn';
-      return `<li>
-        <img src="${esc(r.artworkUrl100)}" alt="">
-        <div class="info"><div class="t">${esc(r.trackName)}</div><div class="a">${esc(r.artistName)} · ${esc(r.collectionName)}</div><span class="tag ${cls}">${esc(y)}</span></div>
-        <button class="small ghost" data-p="${i}" aria-label="Vorhören">▶</button>
-        <button class="small" data-c="${i}">Wählen</button>
-      </li>`;
-    }).join('');
+    const seen = new Set();
+    found = (await itunes(q)).filter(r => {
+      if (!r.previewUrl) return false;
+      const k = (r.trackName + '|' + r.artistName + '|' + yearOf(r.releaseDate)).toLowerCase();
+      return !seen.has(k) && seen.add(k);
+    });
+    renderResults();
   } catch (e) {
+    found = [];
     const ios = /iPhone|iPod/.test(navigator.userAgent);
     $('aStatus').textContent = 'Suche fehlgeschlagen: ' + e.message + (ios ? '. Auf dem iPhone blockiert Apple die Suche. Tippe in Safari in der Adressleiste auf „aA“ → „Desktop-Website anfordern“ und suche erneut.' : '');
   }
